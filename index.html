@@ -800,15 +800,15 @@
   .heat .c{display:block; min-width:32px; padding:6px 0; border-radius:5px; font:600 11.5px 'JetBrains Mono';}
   .heat td.tot{font:700 12px 'JetBrains Mono'; color:var(--ink); padding:0 12px;}
   /* Flecha vs mes anterior: insignia blanca para que se lea sobre cualquier intensidad */
-  .heat .c{display:flex; align-items:center; justify-content:center; gap:5px;}
-  .heat .tr, .heat-ley .tr{display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; border-radius:50%;
-    background:#fff; font:800 9px/1 'Inter',sans-serif; box-shadow:0 0 0 1px rgba(16,24,40,.10); flex:none;}
+  .heat .tot-in{display:inline-flex; align-items:center; gap:6px;}
+  .heat .tr, .heat-ley .tr{display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%;
+    background:#fff; cursor:help; font:800 9px/1 'Inter',sans-serif; box-shadow:0 0 0 1px rgba(16,24,40,.10); flex:none;}
   .heat .tr.up, .heat-ley .tr.up{color:var(--red);}
   .heat .tr.dn, .heat-ley .tr.dn{color:var(--st-ok);}
   .heat .tr.eq, .heat-ley .tr.eq{color:var(--ink-faint); font-size:10px;}
-  .heat .c .tr{animation:trIn .25s ease-out both;}
+  .heat .tot-in .tr{animation:trIn .25s ease-out both;}
   @keyframes trIn{from{transform:scale(.4); opacity:0;} to{transform:scale(1); opacity:1;}}
-  .heat-ley{display:inline-flex; gap:12px; margin-left:6px;}
+  .heat-ley{display:inline-flex; align-items:center; gap:12px; margin-left:10px; font-weight:600; color:var(--ink-dim);}
   .heat-ley span{display:inline-flex; align-items:center; gap:4px;}
   .heat tbody tr{cursor:pointer;}
   .heat tbody tr:hover td.n{color:var(--red);}
@@ -5357,44 +5357,38 @@ function renderHeatmap(){
     }).filter(r => r.t > 0).sort((a,b) => b.t - a.t || a.g.n.localeCompare(b.g.n, 'es'));
   const max = Math.max(1, ...rows.map(r => Math.max(...rango.map(k => r.v[k]))));
   const rgb = tipoFalla === 'mec' ? '28,92,171' : '208,2,27';
-  // Flecha contra el mes anterior: ▲ subió (rojo), ▼ bajó (verde), = igual.
-  // El primer mes de los datos no tiene contra qué compararse y queda sin flecha.
+  // Flecha en el TOTAL: compara el último mes registrado (dentro del filtro)
+  // contra el mes anterior. ▲ subió (rojo), ▼ bajó (verde), = igual.
   const mesTxt = k => MESES_CORTOS[S.meses[k]] || S.meses[k].slice(0,3);
-  const flecha = (v, ant) => {
-    if(ant === null || (!v && !ant)) return '';
-    if(v > ant) return '<i class="tr up">▲</i>';
-    if(v < ant) return '<i class="tr dn">▼</i>';
-    return '<i class="tr eq">=</i>';
+  const kUlt = rango.length ? rango[rango.length - 1] : -1;
+  const kAnt = kUlt > 0 ? kUlt - 1 : -1;
+  const flechaTot = r => {
+    if(kAnt < 0) return '';
+    const v = r.v[kUlt], ant = r.v[kAnt], d = v - ant;
+    const tt = esc(mesTxt(kUlt) + ': ' + v + ' · ' + mesTxt(kAnt) + ': ' + ant + ' · ' +
+                   (d > 0 ? 'subió ' + d : d < 0 ? 'bajó ' + (-d) : 'igual'));
+    const cls = d > 0 ? 'up' : d < 0 ? 'dn' : 'eq', g = d > 0 ? '▲' : d < 0 ? '▼' : '=';
+    return '<i class="tr ' + cls + '" title="' + tt + '">' + g + '</i>';
   };
-  const titulo = (v, ant, k) => {
-    let t = mesTxt(k) + ': ' + v + (v === 1 ? ' falla' : ' fallas');
-    if(ant !== null){
-      const d = v - ant;
-      t += ' · ' + (d > 0 ? '+' + d : d === 0 ? 'igual' : d) + ' vs ' + mesTxt(k-1) + ' (' + ant + ')';
-    }
-    return esc(t);
-  };
-  const celda = (r, k, dentro) => {
-    const v = r.v[k], ant = k > 0 ? r.v[k-1] : null;
+  const celda = (v, dentro) => {
     const op = dentro ? 1 : 0.3;
-    const fl = flecha(v, ant), tt = ' title="' + titulo(v, ant, k) + '"';
-    if(!v) return '<td><span class="c"' + tt + ' style="color:var(--ink-faint);opacity:' + op + '">·' + fl + '</span></td>';
+    if(!v) return '<td><span class="c" style="color:var(--ink-faint);opacity:' + op + '">·</span></td>';
     const t = v / max;
-    return '<td><span class="c"' + tt + ' style="background:rgba(' + rgb + ',' + (0.10 + 0.85*t).toFixed(2) + ');color:' +
-           (t > 0.5 ? '#fff' : 'var(--ink)') + ';opacity:' + op + '">' + v + fl + '</span></td>';
+    return '<td><span class="c" style="background:rgba(' + rgb + ',' + (0.10 + 0.85*t).toFixed(2) + ');color:' +
+           (t > 0.5 ? '#fff' : 'var(--ink)') + ';opacity:' + op + '">' + v + '</span></td>';
   };
   tb.innerHTML = '<thead><tr><th>Grúa</th>' + ks.map(k =>
       '<th style="opacity:' + (rango.includes(k) ? 1 : .4) + '">' + (MESES_CORTOS[S.meses[k]] || S.meses[k].slice(0,3)) + '</th>').join('') +
     '<th>Total</th></tr></thead><tbody>' +
     (rows.length ? rows.map(r => '<tr data-gid="' + r.g.gid + '"><td class="n" title="' + esc(r.g.n) + '">' + esc(r.g.n) +
-      '<small>' + esc(r.g.a) + '</small></td>' + ks.map(k => celda(r, k, rango.includes(k))).join('') +
-      '<td class="tot">' + r.t + '</td></tr>').join('')
+      '<small>' + esc(r.g.a) + '</small></td>' + ks.map(k => celda(r.v[k], rango.includes(k))).join('') +
+      '<td class="tot"><span class="tot-in">' + r.t + flechaTot(r) + '</span></td></tr>').join('')
       : '<tr><td class="n" colspan="' + (ks.length + 2) + '" style="color:var(--ink-faint)">Sin fallas en el filtro actual.</td></tr>') +
     '</tbody>';
   document.getElementById('subHeat').innerHTML = esc(tipoPref() + rows.length +
     ' grúas con fallas · ordenadas de más a menos · toca una fila para ver la grúa') +
-    '<span class="heat-ley"><span><i class="tr up">▲</i>subió vs mes anterior</span>' +
-    '<span><i class="tr dn">▼</i>bajó</span><span><i class="tr eq">=</i>igual</span></span>';
+    (kAnt < 0 ? '' : '<span class="heat-ley">Flecha del total: ' + esc(mesTxt(kUlt)) + ' vs ' + esc(mesTxt(kAnt)) +
+    '<span><i class="tr up">▲</i>subió</span><span><i class="tr dn">▼</i>bajó</span><span><i class="tr eq">=</i>igual</span></span>');
 }
 
 /* ---------- PAÍSES Y MENÚ PRINCIPAL ----------
